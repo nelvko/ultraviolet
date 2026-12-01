@@ -5,6 +5,7 @@ import (
 	"errors"
 	"hash/maphash"
 	"io"
+	"slices"
 	"strings"
 	"unicode/utf8"
 
@@ -861,11 +862,19 @@ func lineHasDrift(m ansi.Method, line Line) bool {
 	return false
 }
 
-// paintLine brings row y of the screen in line with newbuf. A drift-prone row,
-// or any row when force is set, is repainted; every other row is diffed.
+// paintLine brings row y of the screen in line with newbuf. A changed drift-prone
+// row, or any row when force is set, is repainted; every other row is diffed.
 func (s *TerminalRenderer) paintLine(newbuf *RenderBuffer, y int, force bool) {
 	drift := lineHasDrift(s.method, s.curbuf.Line(y)) || lineHasDrift(s.method, newbuf.Line(y))
 	s.markDrift(y, newbuf.Height(), drift)
+	// Drawing a frame touches unchanged wide rows too. Keep them on screen
+	// unless a resize or scroll invalidated what the renderer knows about them.
+	if drift && !force && !s.damaged[y] &&
+		slices.EqualFunc(s.curbuf.Line(y), newbuf.Line(y), func(a, b Cell) bool {
+			return a.Equal(&b)
+		}) {
+		return
+	}
 	switch {
 	case drift && !s.flags.Contains(tGraphemeWidth):
 		// Clip a cluster the terminal measures wider than the model instead of
