@@ -2089,6 +2089,38 @@ func TestRendererPartialScrollRestoresTerminalMargins(t *testing.T) {
 	}
 }
 
+func TestRendererAvoidsExposingRowsInTheWrongBackground(t *testing.T) {
+	for _, delta := range []int{-2, 2} {
+		const width, height = 12, 8
+		var out bytes.Buffer
+		r := NewTerminalRenderer(&out, []string{"TERM=xterm-256color"})
+		r.SetFullscreen(true)
+		r.Resize(width, height)
+		screen := NewRenderBuffer(width, height)
+		screen.SetCell(0, 0, &Cell{Content: "A", Width: 1})
+		r.Render(screen)
+		if err := r.Flush(); err != nil {
+			t.Fatal(err)
+		}
+		out.Reset()
+
+		y := 2 // First newly exposed row when scrolling down.
+		if delta > 0 {
+			y = 5 // Last newly exposed row when scrolling up.
+		}
+		cell := EmptyCell
+		cell.Style.Bg = ansi.Blue
+		screen.SetCell(width-1, y, &cell)
+		if r.scrolln(screen, delta, 2, 5, height-1) || r.Buffered() != 0 {
+			t.Fatalf("delta=%d: hardware scroll would expose a default-background strip", delta)
+		}
+		screen.SetCell(width-1, y, &EmptyCell)
+		if !r.scrolln(screen, delta, 2, 5, height-1) {
+			t.Fatalf("delta=%d: same-background hardware scroll was skipped", delta)
+		}
+	}
+}
+
 func TestRendererInlineNarrowRepaints(t *testing.T) {
 	var buf bytes.Buffer
 	r := NewTerminalRenderer(&buf, []string{"TERM=xterm-256color"})
