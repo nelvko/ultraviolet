@@ -2057,6 +2057,38 @@ func TestRendererScrollRepaintsRowsItMoved(t *testing.T) {
 	}
 }
 
+func TestRendererPartialScrollRestoresTerminalMargins(t *testing.T) {
+	for _, delta := range []int{1, -1} {
+		t.Run(fmt.Sprintf("delta=%d", delta), func(t *testing.T) {
+			const width, height = 12, 8
+			var out bytes.Buffer
+			r := NewTerminalRenderer(&out, []string{"TERM=xterm-256color"})
+			r.SetFullscreen(true)
+			r.Resize(width, height)
+			screen := NewRenderBuffer(width, height)
+			screen.SetCell(0, 0, &Cell{Content: "A", Width: 1})
+			r.Render(screen)
+			if err := r.Flush(); err != nil {
+				t.Fatal(err)
+			}
+			out.Reset()
+
+			// The terminal can grow after this frame is composed and before it
+			// is displayed. Only default margins follow the terminal's new height.
+			if !r.scrolln(screen, delta, 2, 5, height-1) {
+				t.Fatal("partial hardware scroll was skipped")
+			}
+			if err := r.Flush(); err != nil {
+				t.Fatal(err)
+			}
+			if got := out.String(); !strings.HasPrefix(got, ansi.SetTopBottomMargins(3, 6)) ||
+				!strings.HasSuffix(got, ansi.SetTopBottomMargins(0, 0)) {
+				t.Fatalf("partial scroll must restore the full terminal: %q", got)
+			}
+		})
+	}
+}
+
 func TestRendererInlineNarrowRepaints(t *testing.T) {
 	var buf bytes.Buffer
 	r := NewTerminalRenderer(&buf, []string{"TERM=xterm-256color"})

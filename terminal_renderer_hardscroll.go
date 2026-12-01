@@ -70,6 +70,8 @@ func (s *TerminalRenderer) scrollOptimize(newbuf *RenderBuffer) {
 // scrolln scrolls the screen up by n lines.
 func (s *TerminalRenderer) scrolln(newbuf *RenderBuffer, n, top, bot, maxY int) (v bool) { //nolint:unparam
 	blank := s.clearBlank()
+	// A resize can take effect before the terminal receives this frame. Omit
+	// the margins on restore so scrolling uses the terminal's current height.
 	if n > 0 { //nolint:nestif
 		// Scroll up (forward)
 		v = s.scrollUp(newbuf, n, top, bot, 0, maxY, blank)
@@ -79,7 +81,7 @@ func (s *TerminalRenderer) scrolln(newbuf *RenderBuffer, n, top, bot, maxY int) 
 			// XXX: How should we handle this in inline mode when not using alternate screen?
 			s.cur.X, s.cur.Y = -1, -1
 			v = s.scrollUp(newbuf, n, top, bot, top, bot, blank)
-			s.buf.WriteString(ansi.SetTopBottomMargins(1, maxY+1))
+			s.buf.WriteString(ansi.SetTopBottomMargins(0, 0))
 			s.cur.X, s.cur.Y = -1, -1
 		}
 
@@ -95,7 +97,7 @@ func (s *TerminalRenderer) scrolln(newbuf *RenderBuffer, n, top, bot, maxY int) 
 			// XXX: How should we handle this in inline mode when not using alternate screen?
 			s.cur.X, s.cur.Y = -1, -1
 			v = s.scrollDown(newbuf, -n, top, bot, top, bot, blank)
-			s.buf.WriteString(ansi.SetTopBottomMargins(1, maxY+1))
+			s.buf.WriteString(ansi.SetTopBottomMargins(0, 0))
 			s.cur.X, s.cur.Y = -1, -1
 
 			if !v {
