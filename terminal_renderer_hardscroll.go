@@ -69,7 +69,24 @@ func (s *TerminalRenderer) scrollOptimize(newbuf *RenderBuffer) {
 
 // scrolln scrolls the screen up by n lines.
 func (s *TerminalRenderer) scrolln(newbuf *RenderBuffer, n, top, bot, maxY int) (v bool) { //nolint:unparam
-	blank := s.clearBlank()
+	// Hardware scrolling exposes full-width rows in the terminal's erase
+	// background. Keep it for default-background rows only; a panel's
+	// background (including reverse video) should be painted in place.
+	blank := &EmptyCell
+	first, last := top, top-n
+	if n > 0 {
+		first, last = bot+1-n, bot+1
+	}
+	for y := first; y < last; y++ {
+		for _, cell := range newbuf.Line(y) {
+			if cell.Width > 0 && (cell.Style.Attrs&AttrReverse != 0 || cell.Style.Bg != nil) {
+				return false
+			}
+		}
+	}
+
+	// A resize can arrive before this frame is displayed, so restore the
+	// default margins rather than hard-coding the old screen height.
 	if n > 0 { //nolint:nestif
 		// Scroll up (forward)
 		v = s.scrollUp(newbuf, n, top, bot, 0, maxY, blank)
@@ -79,7 +96,7 @@ func (s *TerminalRenderer) scrolln(newbuf *RenderBuffer, n, top, bot, maxY int) 
 			// XXX: How should we handle this in inline mode when not using alternate screen?
 			s.cur.X, s.cur.Y = -1, -1
 			v = s.scrollUp(newbuf, n, top, bot, top, bot, blank)
-			s.buf.WriteString(ansi.SetTopBottomMargins(1, maxY+1))
+			s.buf.WriteString(ansi.SetTopBottomMargins(0, 0))
 			s.cur.X, s.cur.Y = -1, -1
 		}
 
@@ -95,7 +112,7 @@ func (s *TerminalRenderer) scrolln(newbuf *RenderBuffer, n, top, bot, maxY int) 
 			// XXX: How should we handle this in inline mode when not using alternate screen?
 			s.cur.X, s.cur.Y = -1, -1
 			v = s.scrollDown(newbuf, -n, top, bot, top, bot, blank)
-			s.buf.WriteString(ansi.SetTopBottomMargins(1, maxY+1))
+			s.buf.WriteString(ansi.SetTopBottomMargins(0, 0))
 			s.cur.X, s.cur.Y = -1, -1
 
 			if !v {
